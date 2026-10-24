@@ -156,7 +156,7 @@ cv2.destroyAllWindows()
 
 # Export data to CSV
 df = pd.DataFrame(blinks)
-df.to_csv("blink_data.csv", index=False)
+df.to_csv("datasets/blink_data.csv", index=False)
 print("==================================================")
 print(f" Finished! Total blinks recorded: {len(blinks)}")
 print(" Data successfully exported to 'blink_data.csv'.")
