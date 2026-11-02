@@ -413,9 +413,6 @@ InceptionTime/archives/TSC/WormsTwoClass/WormsTwoClass_TEST.tsv
 InceptionTime/archives/TSC/WormsTwoClass/WormsTwoClass_TRAIN.tsv
 InceptionTime/archives/TSC/Yoga/README.md
 InceptionTime/archives/TSC/Yoga/Yoga_TEST.tsv
-InceptionTime/results-inception-128.csv
-InceptionTime/results-InceptionTime-85.csv
-InceptionTime/results-InceptionTime-128.csv
 InceptionTime/archives/TSC/Yoga/Yoga_TRAIN.tsv
 InceptionTime/results/inception/TSC_itr_2/Meat/model_init.weights.h5
 InceptionTime/results/inception/TSC_itr_3/Coffee/model_init.weights.h5
