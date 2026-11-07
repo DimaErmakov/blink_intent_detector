@@ -6,7 +6,6 @@ import time
 from utils.utils import save_logs
 from utils.utils import calculate_metrics
 from utils.utils import save_test_duration
-import tensorflow as tf
 
 
 class Classifier_INCEPTION:
@@ -149,9 +148,9 @@ class Classifier_INCEPTION:
         return model
 
     def fit(self, x_train, y_train, x_val, y_val, y_true, plot_test_acc=False):
-        if len(tf.config.list_physical_devices("GPU")) == 0:
-            print("error no gpu")
-            exit()
+        # if len(tf.config.list_physical_devices("GPU")) == 0:
+        #     print("error no gpu")
+        #     exit()
         # x_val and y_val are only used to monitor the test loss and NOT for training
 
         if self.batch_size is None:
@@ -212,7 +211,8 @@ class Classifier_INCEPTION:
 
     def predict(self, x_test, y_true, x_train, y_train, y_test, return_df_metrics=True):
         start_time = time.time()
-        model_path = self.output_directory + "best_model.hdf5"
+        model_path = self.output_directory + "best_model.keras"
+        # model_path = self.output_directory + "best_model.hdf5" #TODO
         model = keras.models.load_model(model_path)
         y_pred = model.predict(x_test, batch_size=self.batch_size)
         if return_df_metrics:

@@ -1,3 +1,8 @@
+import argparse
+import csv
+import os
+from pathlib import Path
+
 from utils.constants import UNIVARIATE_ARCHIVE_NAMES as ARCHIVE_NAMES
 
 from utils.utils import read_all_datasets
@@ -10,6 +15,117 @@ import utils
 import numpy as np
 import sys
 import sklearn
+
+
+def read_blink_tsv(data_path, sequence_length):
+    required_columns = {
+        "Participant",
+        "blink_type",
+        "eye_openness_left_series",
+        "eye_openness_right_series",
+    }
+
+    def parse_series(value, column_name, line_number):
+        try:
+            values = np.asarray(
+                [
+                    (
+                        np.nan
+                        if item.strip().upper() in {"", "NA", "NAN"}
+                        else float(item.strip())
+                    )
+                    for item in value.split(",")
+                ],
+                dtype=np.float32,
+            )
+        except (AttributeError, ValueError) as error:
+            raise ValueError(
+                f"Invalid value in {column_name} on TSV line {line_number}"
+            ) from error
+
+        valid = np.isfinite(values)
+        if not valid.any():
+            raise ValueError(
+                f"No numeric samples in {column_name} on TSV line {line_number}"
+            )
+
+        positions = np.arange(len(values))
+        values[~valid] = np.interp(positions[~valid], positions[valid], values[valid])
+        sample_positions = np.linspace(0, len(values) - 1, sequence_length)
+        return np.interp(sample_positions, positions, values)
+
+    if sequence_length < 1:
+        raise ValueError("sequence_length must be greater than zero")
+
+    samples = {"train": [], "test": []}
+    labels = {"train": [], "test": []}
+    with Path(data_path).open("r", newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file, delimiter="\t")
+        missing_columns = required_columns.difference(reader.fieldnames or [])
+        if missing_columns:
+            raise ValueError(
+                "TSV is missing required columns: " + ", ".join(sorted(missing_columns))
+            )
+
+        for line_number, row in enumerate(reader, start=2):
+            participant = (row["Participant"] or "").strip()
+            label = (row["blink_type"] or "").strip()
+            if not participant or not label:
+                raise ValueError(
+                    f"Missing Participant or blink_type on TSV line {line_number}"
+                )
+
+            split = "test" if participant == "Test0" else "train"
+            left = parse_series(
+                row["eye_openness_left_series"],
+                "eye_openness_left_series",
+                line_number,
+            )
+            right = parse_series(
+                row["eye_openness_right_series"],
+                "eye_openness_right_series",
+                line_number,
+            )
+            samples[split].append(np.stack((left, right), axis=-1))
+            labels[split].append(label)
+
+    if not samples["train"] or not samples["test"]:
+        raise ValueError(
+            "The TSV must contain training participants and held-out rows "
+            "with Participant equal to 'Test0'."
+        )
+
+    train_classes = set(labels["train"])
+    test_classes = set(labels["test"])
+    if train_classes != test_classes:
+        raise ValueError(
+            "Training and Test0 rows must contain the same blink_type classes; "
+            f"training={sorted(train_classes)}, test={sorted(test_classes)}"
+        )
+
+    class_names = np.unique(labels["train"])
+    y_train, y_test = transform_labels(
+        np.asarray(labels["train"]), np.asarray(labels["test"])
+    )
+    y_true = y_test.astype(np.int64)
+    y_true_train = y_train.astype(np.int64)
+    nb_classes = len(np.unique(np.concatenate((y_train, y_test))))
+
+    encoder = sklearn.preprocessing.OneHotEncoder()
+    encoder.fit(np.concatenate((y_train, y_test)).reshape(-1, 1))
+    y_train = encoder.transform(y_train.reshape(-1, 1)).toarray()
+    y_test = encoder.transform(y_test.reshape(-1, 1)).toarray()
+
+    return (
+        np.asarray(samples["train"], dtype=np.float32),
+        y_train,
+        np.asarray(samples["test"], dtype=np.float32),
+        y_test,
+        y_true,
+        nb_classes,
+        y_true_train,
+        class_names,
+    )
 
 
 def prepare_data():
@@ -242,7 +358,7 @@ elif sys.argv[1] == "InceptionTime_xp":
                         nb_classes,
                         verbose=False,
                         build=True,
-                        **kwargs
+                        **kwargs,
                     )
 
                     classifier.fit(x_train, y_train, x_test, y_test, y_true)
@@ -289,6 +405,48 @@ elif sys.argv[1] == "InceptionTime_xp":
                 )
 
                 classifier.fit(x_train, y_train, x_test, y_test, y_true)
+
+elif sys.argv[1] == "InceptionTime_kroumpas":
+    parser = argparse.ArgumentParser(
+        description="Train InceptionTime on a blink-classification TSV."
+    )
+    parser.add_argument("data_path", help="Path to the tab-separated input file")
+    parser.add_argument("--epochs", type=int, default=1500)
+    parser.add_argument("--sequence-length", type=int, default=128)
+    parser.add_argument(
+        "--output-dir", default=str(Path(root_dir) / "results" / "blink_tsv")
+    )
+    args = parser.parse_args(sys.argv[2:])
+    if args.epochs < 1:
+        parser.error("--epochs must be greater than zero")
+
+    (
+        x_train,
+        y_train,
+        x_test,
+        y_test,
+        y_true,
+        nb_classes,
+        _,
+        class_names,
+    ) = read_blink_tsv(args.data_path, args.sequence_length)
+
+    output_directory = str(Path(args.output_dir).resolve()) + os.sep
+    os.makedirs(output_directory, exist_ok=True)
+
+    from classifiers.inception import Classifier_INCEPTION
+
+    classifier = Classifier_INCEPTION(
+        output_directory,
+        x_train.shape[1:],
+        nb_classes,
+        nb_epochs=args.epochs,
+    )
+    print(
+        f"Training on {len(x_train)} samples; testing on {len(x_test)} Test0 samples; "
+        f"classes: {', '.join(class_names)}"
+    )
+    classifier.fit(x_train, y_train, x_test, y_test, y_true)
 
 elif sys.argv[1] == "run_length_xps":
     # this is to generate the archive for the length experiments

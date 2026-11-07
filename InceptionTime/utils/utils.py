@@ -133,7 +133,7 @@ def read_all_datasets(root_dir, archive_name):
 
 def calculate_metrics(y_true, y_pred, duration):
     res = pd.DataFrame(
-        data=np.zeros((1, 4), dtype=np.float),
+        data=np.zeros((1, 4), dtype=np.float64),
         index=[0],
         columns=["precision", "accuracy", "recall", "duration"],
     )
@@ -146,7 +146,9 @@ def calculate_metrics(y_true, y_pred, duration):
 
 def save_test_duration(file_name, test_duration):
     res = pd.DataFrame(
-        data=np.zeros((1, 1), dtype=np.float), index=[0], columns=["test_duration"]
+        data=np.zeros((1, 1), dtype=np.float64),
+        index=[0],
+        columns=["test_duration"],
     )
     res["test_duration"] = test_duration
     res.to_csv(file_name, index=False)
@@ -174,7 +176,7 @@ def transform_labels(y_train, y_test):
 
 def generate_results_csv(output_file_name, root_dir, clfs):
     res = pd.DataFrame(
-        data=np.zeros((0, 8), dtype=np.float),
+        data=np.zeros((0, 8), dtype=np.float64),
         index=[],
         columns=[
             "classifier_name",
@@ -248,7 +250,7 @@ def save_logs(
     row_best_model = hist_df.loc[index_best_model]
 
     df_best_model = pd.DataFrame(
-        data=np.zeros((1, 6), dtype=np.float),
+        data=np.zeros((1, 6), dtype=np.float64),
         index=[0],
         columns=[
             "best_model_train_loss",
@@ -263,11 +265,22 @@ def save_logs(
     df_best_model["best_model_train_loss"] = row_best_model["loss"]
     if plot_test_acc:
         df_best_model["best_model_val_loss"] = row_best_model["val_loss"]
-    df_best_model["best_model_train_acc"] = row_best_model["acc"]
+    accuracy_column = "accuracy" if "accuracy" in hist_df else "acc"
+    df_best_model["best_model_train_acc"] = row_best_model[accuracy_column]
     if plot_test_acc:
-        df_best_model["best_model_val_acc"] = row_best_model["val_acc"]
+        validation_accuracy_column = (
+            "val_accuracy" if "val_accuracy" in hist_df else "val_acc"
+        )
+        df_best_model["best_model_val_acc"] = row_best_model[
+            validation_accuracy_column
+        ]
     if lr == True:
-        df_best_model["best_model_learning_rate"] = row_best_model["lr"]
+        learning_rate_column = (
+            "learning_rate" if "learning_rate" in hist_df else "lr"
+        )
+        df_best_model["best_model_learning_rate"] = row_best_model[
+            learning_rate_column
+        ]
     df_best_model["best_model_nb_epoch"] = index_best_model
 
     df_best_model.to_csv(output_directory + "df_best_model.csv", index=False)

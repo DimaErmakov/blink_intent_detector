@@ -418,3 +418,6 @@ InceptionTime/results/inception/TSC_itr_2/Meat/model_init.weights.h5
 InceptionTime/results/inception/TSC_itr_3/Coffee/model_init.weights.h5
 InceptionTime/results/inception/TSC_itr_3/Meat/model_init.weights.h5
 InceptionTime/results/inception/TSC_itr_4/Coffee/model_init.weights.h5
+InceptionTime/results
+InceptionTime\results
+InceptionTime\__pycache__
