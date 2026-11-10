@@ -225,3 +225,31 @@ class Classifier_INCEPTION:
                 self.output_directory + "test_duration.csv", test_duration
             )
             return y_pred
+
+
+class Classifier_OneDConv:
+
+    def __init__(
+        self,
+        output_directory,
+        input_shape,
+        nb_classes,
+        verbose=False,
+        build=True,
+        batch_size=64,
+        nb_filters=32,
+        use_residual=True,
+        use_bottleneck=True,
+        depth=6,
+        kernel_size=41,
+        nb_epochs=1500,
+    ):
+        pass
+
+
+# TODO
+
+# analyze the effect of the inception module.
+# If you replace this module with a simpler block,
+# do you see a performance drop in your application?
+# You can choose any block, but the easiest would be using 1D convolutions
