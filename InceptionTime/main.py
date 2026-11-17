@@ -414,6 +414,12 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
     parser.add_argument("--epochs", type=int, default=1500)
     parser.add_argument("--sequence-length", type=int, default=128)
     parser.add_argument(
+        "--model",
+        choices=("inception", "onedconv"),
+        default="inception",
+        help="Model architecture to train",
+    )
+    parser.add_argument(
         "--output-dir", default=str(Path(root_dir) / "results" / "blink_tsv")
     )
     args = parser.parse_args(sys.argv[2:])
@@ -431,12 +437,17 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
         class_names,
     ) = read_blink_tsv(args.data_path, args.sequence_length)
 
-    output_directory = str(Path(args.output_dir).resolve()) + os.sep
+    output_directory = str((Path(args.output_dir) / args.model).resolve()) + os.sep
     os.makedirs(output_directory, exist_ok=True)
 
-    from classifiers.inception import Classifier_INCEPTION
+    from classifiers.inception import Classifier_INCEPTION, Classifier_OneDConv
 
-    classifier = Classifier_INCEPTION(
+    classifier_class = {
+        "inception": Classifier_INCEPTION,
+        "onedconv": Classifier_OneDConv,
+    }[args.model]
+
+    classifier = classifier_class(
         output_directory,
         x_train.shape[1:],
         nb_classes,
@@ -446,6 +457,7 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
         f"Training on {len(x_train)} samples; testing on {len(x_test)} Test0 samples; "
         f"classes: {', '.join(class_names)}"
     )
+    print(f"Model: {args.model}; results: {output_directory}")
     classifier.fit(x_train, y_train, x_test, y_test, y_true)
 
 elif sys.argv[1] == "run_length_xps":

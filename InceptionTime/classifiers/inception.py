@@ -212,7 +212,6 @@ class Classifier_INCEPTION:
     def predict(self, x_test, y_true, x_train, y_train, y_test, return_df_metrics=True):
         start_time = time.time()
         model_path = self.output_directory + "best_model.keras"
-        # model_path = self.output_directory + "best_model.hdf5" #TODO
         model = keras.models.load_model(model_path)
         y_pred = model.predict(x_test, batch_size=self.batch_size)
         if return_df_metrics:
@@ -227,29 +226,28 @@ class Classifier_INCEPTION:
             return y_pred
 
 
-class Classifier_OneDConv:
+class Classifier_OneDConv(Classifier_INCEPTION):
 
-    def __init__(
-        self,
-        output_directory,
-        input_shape,
-        nb_classes,
-        verbose=False,
-        build=True,
-        batch_size=64,
-        nb_filters=32,
-        use_residual=True,
-        use_bottleneck=True,
-        depth=6,
-        kernel_size=41,
-        nb_epochs=1500,
-    ):
-        pass
+    def _inception_module(self, input_tensor, stride=1, activation="linear"):
+        if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
+            input_conv = keras.layers.Conv1D(
+                filters=self.bottleneck_size,
+                kernel_size=1,
+                padding="same",
+                activation=activation,
+                use_bias=False,
+            )(input_tensor)
+        else:
+            input_conv = input_tensor
 
-
-# TODO
-
-# analyze the effect of the inception module.
-# If you replace this module with a simpler block,
-# do you see a performance drop in your application?
-# You can choose any block, but the easiest would be using 1D convolutions
+        x = keras.layers.Conv1D(
+            filters=self.nb_filters * 4,
+            kernel_size=max(1, self.kernel_size // 2),
+            strides=stride,
+            padding="same",
+            activation=activation,
+            use_bias=False,
+        )(input_conv)
+        x = keras.layers.BatchNormalization()(x)
+        x = keras.layers.Activation(activation="relu")(x)
+        return x

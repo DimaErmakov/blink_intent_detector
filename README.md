@@ -13,3 +13,8 @@ python main.py InceptionTime
 uses different kernel sizes (receptive feilds) to get different scopes of eye, cornel, then eye, then face
 
 python main.py InceptionTime_kroumpas "..\datasets\kroumpas_dataset.tsv" --epochs 1
+
+# Compare the Inception module with a single-scale 1D convolution baseline.
+# Both commands use the same data split and save results in separate folders.
+python main.py InceptionTime_kroumpas "..\datasets\kroumpas_dataset.tsv" --model inception
+python main.py InceptionTime_kroumpas "..\datasets\kroumpas_dataset.tsv" --model onedconv
