@@ -28,8 +28,7 @@ mkdir -p ${OUTPUT_DIR}
 LOG_FILE="${OUTPUT_DIR}/log.txt"
 
 # Activate your venv
-source /work/nvme/bfdu/cs444/fa26/mp4/venv/bin/activate
-InceptionTime\.venv
+source venv/bin/activate
 # print some diagnostics
 echo "SLURM_NODELIST: $SLURM_NODELIST"
 echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES:-unset}"
@@ -37,8 +36,7 @@ nvidia-smi || true
 export PYTHONUNBUFFERED=1
 
 # Run your job 
-# python demo.py --focal_loss_bool 0 --output_dir ${OUTPUT_DIR} --coco_dir /work/nvme/bfdu/cs444/fa26/mp4/data/coco-animal 2>&1 | tee ${LOG_FILE}
 # python main.py InceptionTime_kroumpas "..\datasets\kroumpas_dataset.tsv" --epochs 100
 
-python InceptionTime/main.py InceptionTime_kroumpas "datasets\kroumpas_dataset.tsv" --model inception --epochs 100
-python InceptionTime/main.py InceptionTime_kroumpas "datasets\kroumpas_dataset.tsv" --model onedconv --epochs 100
+python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model inception --epochs 10000
+python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model onedconv --epochs 10000
