@@ -231,7 +231,13 @@ if sys.argv[1] == "InceptionTime":
             trr = "_itr_" + str(iter)
 
         tmp_output_directory = (
-            root_dir + "/results/" + classifier_name + "/" + archive_name + trr + "/"
+            root_dir
+            + "/InceptionTime/results/"
+            + classifier_name
+            + "/"
+            + archive_name
+            + trr
+            + "/"
         )
 
         for dataset_name in utils.constants.dataset_names_for_archive[archive_name]:
@@ -262,7 +268,12 @@ if sys.argv[1] == "InceptionTime":
     datasets_dict = read_all_datasets(root_dir, archive_name)
 
     tmp_output_directory = (
-        root_dir + "/results/" + classifier_name + "/" + archive_name + "/"
+        root_dir
+        + "/InceptionTime/results/"
+        + classifier_name
+        + "/"
+        + archive_name
+        + "/"
     )
 
     for dataset_name in utils.constants.dataset_names_for_archive[archive_name]:
@@ -311,7 +322,7 @@ elif sys.argv[1] == "InceptionTime_xp":
 
                     output_directory = (
                         root_dir
-                        + "/results/"
+                        + "/InceptionTime/results/"
                         + classifier_name
                         + "/"
                         + "/"
@@ -375,7 +386,12 @@ elif sys.argv[1] == "InceptionTime_xp":
     datasets_dict = read_all_datasets(root_dir, archive_name)
 
     tmp_output_directory = (
-        root_dir + "/results/" + classifier_name + "/" + archive_name + "/"
+        root_dir
+        + "/InceptionTime/results/"
+        + classifier_name
+        + "/"
+        + archive_name
+        + "/"
     )
 
     for xp in xps:
@@ -420,7 +436,8 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
         help="Model architecture to train",
     )
     parser.add_argument(
-        "--output-dir", default=str(Path(root_dir) / "results" / "blink_tsv")
+        "--output_dir",
+        default=str(Path(root_dir) / "InceptionTime/results" / "blink_tsv"),
     )
     args = parser.parse_args(sys.argv[2:])
     if args.epochs < 1:
