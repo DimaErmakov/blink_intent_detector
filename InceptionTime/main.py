@@ -431,7 +431,6 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
     parser.add_argument("--sequence-length", type=int, default=128)
     parser.add_argument(
         "--model",
-        choices=("inception", "onedconv"),
         default="inception",
         help="Model architecture to train",
     )
@@ -457,7 +456,13 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
     output_directory = str((Path(args.output_dir) / args.model).resolve()) + os.sep
     os.makedirs(output_directory, exist_ok=True)
 
-    from classifiers.inception import Classifier_INCEPTION, Classifier_OneDConv, Classifier_DilatedConv1D, Classifier_SeparableConv1D, Classifier_NoPoolInception
+    from classifiers.inception import (
+        Classifier_INCEPTION,
+        Classifier_OneDConv,
+        Classifier_DilatedConv1D,
+        Classifier_SeparableConv1D,
+        Classifier_NoPoolInception,
+    )
 
     classifier_class = {
         "inception": Classifier_INCEPTION,
@@ -472,7 +477,7 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
         x_train.shape[1:],
         nb_classes,
         verbose=True,
-        nb_epochs=args.epochs,
+        num_epochs=args.epochs,
     )
     print(
         f"Training on {len(x_train)} samples; testing on {len(x_test)} Test0 samples; "
