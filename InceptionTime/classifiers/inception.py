@@ -251,3 +251,111 @@ class Classifier_OneDConv(Classifier_INCEPTION):
         x = keras.layers.BatchNormalization()(x)
         x = keras.layers.Activation(activation="relu")(x)
         return x
+
+
+# NOTE: each subclass keeps the outer Classifier_INCEPTION architecture
+# (build_model, residual _shortcut_layer every 3 blocks,
+# GlobalAveragePooling1D, Dense softmax, optimizer, and callbacks) and overrides _inception_module
+class Classifier_NoPoolInception(Classifier_INCEPTION):
+    """Inception block without the MaxPool1D branch.
+    Removes only the MaxPool1D + 1x1 Conv1D branch, keeping the 3 multi-scale Conv1D branches
+    """
+
+    def _inception_module(self, input_tensor, stride=1, activation="linear"):
+        if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
+            x_in = keras.layers.Conv1D(
+                filters=self.bottleneck_size,
+                kernel_size=1,
+                padding="same",
+                activation=activation,
+                use_bias=False,
+            )(input_tensor)
+        else:
+            x_in = input_tensor
+
+        kernel_size_s = [max(1, self.kernel_size // (2**i)) for i in range(3)]
+        branches = [
+            keras.layers.Conv1D(
+                filters=self.nb_filters,
+                kernel_size=k,
+                strides=stride,
+                padding="same",
+                activation=activation,
+                use_bias=False,
+            )(x_in)
+            for k in kernel_size_s
+        ]
+
+        x = keras.layers.Concatenate(axis=2)(branches)
+        x = keras.layers.BatchNormalization()(x)
+        x = keras.layers.Activation("relu")(x)
+        return x
+
+
+class Classifier_SeparableConv1D(Classifier_INCEPTION):
+    """Replaces the multi-branch block with a single SeparableConv1D layer instead of a standard Conv1D
+    Instead of computing 3 separate multi-scale Conv1D layers and a pooling branch and concatenating them
+    (4 * nb_filters channels), it uses one SeparableConv1D outputting nb_filters * 4
+    channels at a single kernel size (max(1, self.kernel_size // 2))
+    """
+
+    def _inception_module(self, input_tensor, stride=1, activation="linear"):
+        if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
+            x_in = keras.layers.Conv1D(
+                filters=self.bottleneck_size,
+                kernel_size=1,
+                padding="same",
+                activation=activation,
+                use_bias=False,
+            )(input_tensor)
+        else:
+            x_in = input_tensor
+
+        x = keras.layers.SeparableConv1D(
+            filters=self.nb_filters * 4,
+            kernel_size=max(1, self.kernel_size // 2),
+            strides=stride,
+            padding="same",
+            activation=activation,
+            use_bias=False,
+        )(x_in)
+        x = keras.layers.BatchNormalization()(x)
+        x = keras.layers.Activation("relu")(x)
+        return x
+
+
+class Classifier_DilatedConv1D(Classifier_INCEPTION):
+    """Multi-receptive-field replacement using parallel dilated 1D convolutions.
+    switches from shrinking kernel sizes (kernel_size // 2**i) to a fixed base_k with exponential dilation_rate=2**i, so 1, 2, 4
+    """
+
+    def _inception_module(self, input_tensor, stride=1, activation="linear"):
+        if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
+            x_in = keras.layers.Conv1D(
+                filters=self.bottleneck_size,
+                kernel_size=1,
+                padding="same",
+                activation=activation,
+                use_bias=False,
+            )(input_tensor)
+        else:
+            x_in = input_tensor
+
+        base_k = max(3, min(15, self.kernel_size // 4))
+        branches = [
+            keras.layers.Conv1D(
+                filters=self.nb_filters,
+                kernel_size=base_k,
+                strides=stride,
+                dilation_rate=2**i,
+                padding="same",
+                activation=activation,
+                use_bias=False,
+            )(x_in)
+            for i in range(3)
+        ]
+
+        x = keras.layers.Concatenate(axis=2)(branches)
+        x = keras.layers.BatchNormalization()(x)
+        x = keras.layers.Activation("relu")(x)
+        return x

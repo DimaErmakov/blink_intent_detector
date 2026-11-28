@@ -457,17 +457,21 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
     output_directory = str((Path(args.output_dir) / args.model).resolve()) + os.sep
     os.makedirs(output_directory, exist_ok=True)
 
-    from classifiers.inception import Classifier_INCEPTION, Classifier_OneDConv
+    from classifiers.inception import Classifier_INCEPTION, Classifier_OneDConv, Classifier_DilatedConv1D, Classifier_SeparableConv1D, Classifier_NoPoolInception
 
     classifier_class = {
         "inception": Classifier_INCEPTION,
         "onedconv": Classifier_OneDConv,
+        "separableonedconv": Classifier_SeparableConv1D,
+        "dilatedonedconv": Classifier_DilatedConv1D,
+        "noppoolonedconv": Classifier_NoPoolInception,
     }[args.model]
 
     classifier = classifier_class(
         output_directory,
         x_train.shape[1:],
         nb_classes,
+        verbose=True,
         nb_epochs=args.epochs,
     )
     print(

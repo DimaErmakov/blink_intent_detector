@@ -4,7 +4,7 @@
 #SBATCH --job-name=detection
 #SBATCH --account=bfdu-dtai-gh
 #SBATCH --partition=ghx4
-#SBATCH --time=00:30:00
+#SBATCH --time=02:00:00
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=32
 #SBATCH --gpus=1
@@ -38,5 +38,8 @@ export PYTHONUNBUFFERED=1
 # Run your job 
 # python main.py InceptionTime_kroumpas "..\datasets\kroumpas_dataset.tsv" --epochs 100
 
-python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model inception --epochs 10000
-python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model onedconv --epochs 10000
+# python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model inception --epochs 1000
+# python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model onedconv --epochs 1000
+python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model separableonedconv --epochs 1000
+python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model dilatedonedconv --epochs 1000
+python InceptionTime/main.py InceptionTime_kroumpas "datasets/kroumpas_dataset.tsv" --model noppoolonedconv --epochs 1000
