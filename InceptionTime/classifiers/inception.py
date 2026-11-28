@@ -14,21 +14,21 @@ class Classifier_INCEPTION:
         self,
         output_directory,
         input_shape,
-        nb_classes,
+        num_classes,
         verbose=False,
         build=True,
         batch_size=64,
-        nb_filters=32,
+        num_filters=32,
         use_residual=True,
         use_bottleneck=True,
         depth=6,
         kernel_size=41,
-        nb_epochs=1500,
+        num_epochs=1500,
     ):
 
         self.output_directory = output_directory
 
-        self.nb_filters = nb_filters
+        self.num_filters = num_filters
         self.use_residual = use_residual
         self.use_bottleneck = use_bottleneck
         self.depth = depth
@@ -36,10 +36,10 @@ class Classifier_INCEPTION:
         self.callbacks = None
         self.batch_size = batch_size
         self.bottleneck_size = 32
-        self.nb_epochs = nb_epochs
+        self.num_epochs = num_epochs
 
         if build == True:
-            self.model = self.build_model(input_shape, nb_classes)
+            self.model = self.build_model(input_shape, num_classes)
             if verbose == True:
                 self.model.summary()
             self.verbose = verbose
@@ -48,7 +48,7 @@ class Classifier_INCEPTION:
     def _inception_module(self, input_tensor, stride=1, activation="linear"):
 
         if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
-            input_inception = keras.layers.Conv1D(
+            bottleneck_tensor = keras.layers.Conv1D(
                 filters=self.bottleneck_size,
                 kernel_size=1,
                 padding="same",
@@ -56,74 +56,76 @@ class Classifier_INCEPTION:
                 use_bias=False,
             )(input_tensor)
         else:
-            input_inception = input_tensor
+            bottleneck_tensor = input_tensor
 
-        # kernel_size_s = [3, 5, 8, 11, 17]
-        kernel_size_s = [self.kernel_size // (2**i) for i in range(3)]
+        # kernel_sizes = [3, 5, 8, 11, 17]
+        kernel_sizes = [self.kernel_size // (2**i) for i in range(3)]
 
-        conv_list = []
+        conv_branches = []
 
-        for i in range(len(kernel_size_s)):
-            conv_list.append(
+        for scale_idx in range(len(kernel_sizes)):
+            conv_branches.append(
                 keras.layers.Conv1D(
-                    filters=self.nb_filters,
-                    kernel_size=kernel_size_s[i],
+                    filters=self.num_filters,
+                    kernel_size=kernel_sizes[scale_idx],
                     strides=stride,
                     padding="same",
                     activation=activation,
                     use_bias=False,
-                )(input_inception)
+                )(bottleneck_tensor)
             )
 
-        max_pool_1 = keras.layers.MaxPool1D(
+        pooled_tensor = keras.layers.MaxPool1D(
             pool_size=3, strides=stride, padding="same"
         )(input_tensor)
 
-        conv_6 = keras.layers.Conv1D(
-            filters=self.nb_filters,
+        pool_conv_tensor = keras.layers.Conv1D(
+            filters=self.num_filters,
             kernel_size=1,
             padding="same",
             activation=activation,
             use_bias=False,
-        )(max_pool_1)
+        )(pooled_tensor)
 
-        conv_list.append(conv_6)
+        conv_branches.append(pool_conv_tensor)
 
-        x = keras.layers.Concatenate(axis=2)(conv_list)
-        x = keras.layers.BatchNormalization()(x)
-        x = keras.layers.Activation(activation="relu")(x)
-        return x
+        merged_tensor = keras.layers.Concatenate(axis=2)(conv_branches)
+        merged_tensor = keras.layers.BatchNormalization()(merged_tensor)
+        merged_tensor = keras.layers.Activation(activation="relu")(merged_tensor)
+        return merged_tensor
 
-    def _shortcut_layer(self, input_tensor, out_tensor):
-        shortcut_y = keras.layers.Conv1D(
-            filters=int(out_tensor.shape[-1]),
+    def _shortcut_layer(self, input_tensor, block_output):
+        residual_branch = keras.layers.Conv1D(
+            filters=int(block_output.shape[-1]),
             kernel_size=1,
             padding="same",
             use_bias=False,
         )(input_tensor)
-        shortcut_y = keras.layers.BatchNormalization()(shortcut_y)
+        residual_branch = keras.layers.BatchNormalization()(residual_branch)
 
-        x = keras.layers.Add()([shortcut_y, out_tensor])
-        x = keras.layers.Activation("relu")(x)
-        return x
+        fused_tensor = keras.layers.Add()([residual_branch, block_output])
+        fused_tensor = keras.layers.Activation("relu")(fused_tensor)
+        return fused_tensor
 
-    def build_model(self, input_shape, nb_classes):
+    def build_model(self, input_shape, num_classes):
         input_layer = keras.layers.Input(input_shape)
 
-        x = input_layer
-        input_res = input_layer
+        feature_tensor = input_layer
+        residual_input = input_layer
 
-        for d in range(self.depth):
+        for block_idx in range(self.depth):
 
-            x = self._inception_module(x)
+            feature_tensor = self._inception_module(feature_tensor)
 
-            if self.use_residual and d % 3 == 2:
-                x = self._shortcut_layer(input_res, x)
-                input_res = x
+            if self.use_residual and block_idx % 3 == 2:
+                feature_tensor = self._shortcut_layer(residual_input, feature_tensor)
+                residual_input = feature_tensor
 
-        gap_layer = keras.layers.GlobalAveragePooling1D()(x)
+        pooled_features = keras.layers.GlobalAveragePooling1D()(feature_tensor)
 
-        output_layer = keras.layers.Dense(nb_classes, activation="softmax")(gap_layer)
+        output_layer = keras.layers.Dense(num_classes, activation="softmax")(
+            pooled_features
+        )
 
         model = keras.models.Model(inputs=input_layer, outputs=output_layer)
 
@@ -133,17 +135,17 @@ class Classifier_INCEPTION:
             metrics=["accuracy"],
         )
 
-        reduce_lr = keras.callbacks.ReduceLROnPlateau(
+        reduce_lr_callback = keras.callbacks.ReduceLROnPlateau(
             monitor="loss", factor=0.5, patience=50, min_lr=0.0001
         )
 
-        file_path = self.output_directory + "best_model.keras"
+        checkpoint_path = self.output_directory + "best_model.keras"
 
-        model_checkpoint = keras.callbacks.ModelCheckpoint(
-            filepath=file_path, monitor="loss", save_best_only=True
+        checkpoint_callback = keras.callbacks.ModelCheckpoint(
+            filepath=checkpoint_path, monitor="loss", save_best_only=True
         )
 
-        self.callbacks = [reduce_lr, model_checkpoint]
+        self.callbacks = [reduce_lr_callback, checkpoint_callback]
 
         return model
 
@@ -162,27 +164,27 @@ class Classifier_INCEPTION:
 
         if plot_test_acc:
 
-            hist = self.model.fit(
+            history = self.model.fit(
                 x_train,
                 y_train,
                 batch_size=mini_batch_size,
-                epochs=self.nb_epochs,
+                epochs=self.num_epochs,
                 verbose=self.verbose,
                 validation_data=(x_val, y_val),
                 callbacks=self.callbacks,
             )
         else:
 
-            hist = self.model.fit(
+            history = self.model.fit(
                 x_train,
                 y_train,
                 batch_size=mini_batch_size,
-                epochs=self.nb_epochs,
+                epochs=self.num_epochs,
                 verbose=self.verbose,
                 callbacks=self.callbacks,
             )
 
-        duration = time.time() - start_time
+        elapsed_time = time.time() - start_time
 
         self.model.save(self.output_directory + "last_model.hdf5")
 
@@ -196,28 +198,28 @@ class Classifier_INCEPTION:
         # convert the predicted from binary to integer
         y_pred = np.argmax(y_pred, axis=1)
 
-        df_metrics = save_logs(
+        metrics_df = save_logs(
             self.output_directory,
-            hist,
+            history,
             y_pred,
             y_true,
-            duration,
+            elapsed_time,
             plot_test_acc=plot_test_acc,
         )
 
         keras.backend.clear_session()
 
-        return df_metrics
+        return metrics_df
 
     def predict(self, x_test, y_true, x_train, y_train, y_test, return_df_metrics=True):
         start_time = time.time()
-        model_path = self.output_directory + "best_model.keras"
-        model = keras.models.load_model(model_path)
-        y_pred = model.predict(x_test, batch_size=self.batch_size)
+        best_model_path = self.output_directory + "best_model.keras"
+        best_model = keras.models.load_model(best_model_path)
+        y_pred = best_model.predict(x_test, batch_size=self.batch_size)
         if return_df_metrics:
             y_pred = np.argmax(y_pred, axis=1)
-            df_metrics = calculate_metrics(y_true, y_pred, 0.0)
-            return df_metrics
+            metrics_df = calculate_metrics(y_true, y_pred, 0.0)
+            return metrics_df
         else:
             test_duration = time.time() - start_time
             save_test_duration(
@@ -230,7 +232,7 @@ class Classifier_OneDConv(Classifier_INCEPTION):
 
     def _inception_module(self, input_tensor, stride=1, activation="linear"):
         if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
-            input_conv = keras.layers.Conv1D(
+            bottleneck_tensor = keras.layers.Conv1D(
                 filters=self.bottleneck_size,
                 kernel_size=1,
                 padding="same",
@@ -238,19 +240,19 @@ class Classifier_OneDConv(Classifier_INCEPTION):
                 use_bias=False,
             )(input_tensor)
         else:
-            input_conv = input_tensor
+            bottleneck_tensor = input_tensor
 
-        x = keras.layers.Conv1D(
-            filters=self.nb_filters * 4,
+        conv_tensor = keras.layers.Conv1D(
+            filters=self.num_filters * 4,
             kernel_size=max(1, self.kernel_size // 2),
             strides=stride,
             padding="same",
             activation=activation,
             use_bias=False,
-        )(input_conv)
-        x = keras.layers.BatchNormalization()(x)
-        x = keras.layers.Activation(activation="relu")(x)
-        return x
+        )(bottleneck_tensor)
+        conv_tensor = keras.layers.BatchNormalization()(conv_tensor)
+        conv_tensor = keras.layers.Activation(activation="relu")(conv_tensor)
+        return conv_tensor
 
 
 # NOTE: each subclass keeps the outer Classifier_INCEPTION architecture
@@ -263,7 +265,7 @@ class Classifier_NoPoolInception(Classifier_INCEPTION):
 
     def _inception_module(self, input_tensor, stride=1, activation="linear"):
         if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
-            x_in = keras.layers.Conv1D(
+            bottleneck_tensor = keras.layers.Conv1D(
                 filters=self.bottleneck_size,
                 kernel_size=1,
                 padding="same",
@@ -271,37 +273,37 @@ class Classifier_NoPoolInception(Classifier_INCEPTION):
                 use_bias=False,
             )(input_tensor)
         else:
-            x_in = input_tensor
+            bottleneck_tensor = input_tensor
 
-        kernel_size_s = [max(1, self.kernel_size // (2**i)) for i in range(3)]
-        branches = [
+        kernel_sizes = [max(1, self.kernel_size // (2**i)) for i in range(3)]
+        conv_branches = [
             keras.layers.Conv1D(
-                filters=self.nb_filters,
-                kernel_size=k,
+                filters=self.num_filters,
+                kernel_size=kernel_len,
                 strides=stride,
                 padding="same",
                 activation=activation,
                 use_bias=False,
-            )(x_in)
-            for k in kernel_size_s
+            )(bottleneck_tensor)
+            for kernel_len in kernel_sizes
         ]
 
-        x = keras.layers.Concatenate(axis=2)(branches)
-        x = keras.layers.BatchNormalization()(x)
-        x = keras.layers.Activation("relu")(x)
-        return x
+        merged_tensor = keras.layers.Concatenate(axis=2)(conv_branches)
+        merged_tensor = keras.layers.BatchNormalization()(merged_tensor)
+        merged_tensor = keras.layers.Activation("relu")(merged_tensor)
+        return merged_tensor
 
 
 class Classifier_SeparableConv1D(Classifier_INCEPTION):
     """Replaces the multi-branch block with a single SeparableConv1D layer instead of a standard Conv1D
     Instead of computing 3 separate multi-scale Conv1D layers and a pooling branch and concatenating them
-    (4 * nb_filters channels), it uses one SeparableConv1D outputting nb_filters * 4
+    (4 * num_filters channels), it uses one SeparableConv1D outputting num_filters * 4
     channels at a single kernel size (max(1, self.kernel_size // 2))
     """
 
     def _inception_module(self, input_tensor, stride=1, activation="linear"):
         if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
-            x_in = keras.layers.Conv1D(
+            bottleneck_tensor = keras.layers.Conv1D(
                 filters=self.bottleneck_size,
                 kernel_size=1,
                 padding="same",
@@ -309,19 +311,19 @@ class Classifier_SeparableConv1D(Classifier_INCEPTION):
                 use_bias=False,
             )(input_tensor)
         else:
-            x_in = input_tensor
+            bottleneck_tensor = input_tensor
 
-        x = keras.layers.SeparableConv1D(
-            filters=self.nb_filters * 4,
+        conv_tensor = keras.layers.SeparableConv1D(
+            filters=self.num_filters * 4,
             kernel_size=max(1, self.kernel_size // 2),
             strides=stride,
             padding="same",
             activation=activation,
             use_bias=False,
-        )(x_in)
-        x = keras.layers.BatchNormalization()(x)
-        x = keras.layers.Activation("relu")(x)
-        return x
+        )(bottleneck_tensor)
+        conv_tensor = keras.layers.BatchNormalization()(conv_tensor)
+        conv_tensor = keras.layers.Activation("relu")(conv_tensor)
+        return conv_tensor
 
 
 class Classifier_DilatedConv1D(Classifier_INCEPTION):
@@ -331,7 +333,7 @@ class Classifier_DilatedConv1D(Classifier_INCEPTION):
 
     def _inception_module(self, input_tensor, stride=1, activation="linear"):
         if self.use_bottleneck and int(input_tensor.shape[-1]) > 1:
-            x_in = keras.layers.Conv1D(
+            bottleneck_tensor = keras.layers.Conv1D(
                 filters=self.bottleneck_size,
                 kernel_size=1,
                 padding="same",
@@ -339,23 +341,23 @@ class Classifier_DilatedConv1D(Classifier_INCEPTION):
                 use_bias=False,
             )(input_tensor)
         else:
-            x_in = input_tensor
+            bottleneck_tensor = input_tensor
 
-        base_k = max(3, min(15, self.kernel_size // 4))
-        branches = [
+        base_kernel_size = max(3, min(15, self.kernel_size // 4))
+        dilated_branches = [
             keras.layers.Conv1D(
-                filters=self.nb_filters,
-                kernel_size=base_k,
+                filters=self.num_filters,
+                kernel_size=base_kernel_size,
                 strides=stride,
-                dilation_rate=2**i,
+                dilation_rate=2**dilation_exp,
                 padding="same",
                 activation=activation,
                 use_bias=False,
-            )(x_in)
-            for i in range(3)
+            )(bottleneck_tensor)
+            for dilation_exp in range(3)
         ]
 
-        x = keras.layers.Concatenate(axis=2)(branches)
-        x = keras.layers.BatchNormalization()(x)
-        x = keras.layers.Activation("relu")(x)
-        return x
+        merged_tensor = keras.layers.Concatenate(axis=2)(dilated_branches)
+        merged_tensor = keras.layers.BatchNormalization()(merged_tensor)
+        merged_tensor = keras.layers.Activation("relu")(merged_tensor)
+        return merged_tensor
