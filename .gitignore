@@ -422,6 +422,5 @@ InceptionTime/results
 InceptionTime\results
 InceptionTime\__pycache__
 venv
-best_model.keras
 datasets/custom_blink_data.csv
 datasets/blink_data.csv

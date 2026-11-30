@@ -1,5 +1,6 @@
 import time
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 
 import cv2
@@ -14,7 +15,8 @@ from mediapipe.tasks.python import vision
 ROOT_DIR = Path(__file__).resolve().parent
 MODEL_PATH = ROOT_DIR / "best_model.keras"
 FACE_LANDMARKER_PATH = ROOT_DIR / "face_landmarker.task"
-OUTPUT_PATH = ROOT_DIR / "datasets" / "blink_data.csv"
+OUTPUT_TIMESTAMP = datetime.now().strftime("%Y-%m-%d_%H_%M_%S")
+OUTPUT_PATH = ROOT_DIR / "datasets" / f"blink_data_{OUTPUT_TIMESTAMP}.csv"
 
 PARTICIPANT_ID = "P001"
 TOI = "Task_01"
