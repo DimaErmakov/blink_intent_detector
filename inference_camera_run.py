@@ -38,6 +38,43 @@ OUTPUT_COLUMNS = [
     "eye_openness_right_series",
 ]
 
+ANSI_RESET = "\033[0m"
+ANSI_BOLD = "\033[1m"
+ANSI_DIM = "\033[2m"
+ANSI_GREEN = "\033[32m"
+ANSI_YELLOW = "\033[33m"
+ANSI_CYAN = "\033[36m"
+ANSI_MAGENTA = "\033[35m"
+HUD_CLASS_COLORS_BGR = {
+    "Involuntary Blink": (255, 255, 0),  # cyan in BGR
+    "Voluntary Blink": (255, 0, 255),  # magenta in BGR
+}
+HUD_WAITING_COLOR_BGR = (0, 215, 255)  # gold/amber in BGR
+CLASS_COLORS = {
+    "Involuntary Blink": ANSI_CYAN,
+    "Voluntary Blink": ANSI_MAGENTA,
+}
+
+
+def format_blink_log(
+    blink_num: int,
+    prediction: str,
+    confidence: float,
+    scores: np.ndarray,
+    duration_s: float,
+    window_frames: int,
+) -> str:
+    color = CLASS_COLORS.get(prediction, ANSI_YELLOW)
+    breakdown = " | ".join(
+        f"{name}: {score * 100:5.1f}%" for name, score in zip(CLASS_NAMES, scores)
+    )
+    return (
+        f"{color}{ANSI_BOLD}[BLINK #{blink_num:03d}] {prediction} "
+        f"({confidence * 100:5.1f}%){ANSI_RESET} "
+        f"{ANSI_DIM}[{breakdown}] "
+        f"dur={duration_s * 1000:6.1f}ms | win={window_frames}f{ANSI_RESET}"
+    )
+
 
 def load_model() -> Model:
     model = keras.models.load_model(MODEL_PATH)
@@ -170,23 +207,14 @@ def main():
 
                     if len(left_values) < MIN_WINDOW_FRAMES:
                         print(
-                            f"Skipped blink: only {len(left_values)} frames in window"
+                            f"{ANSI_DIM}[SKIP] Blink window too short "
+                            f"({len(left_values)} < {MIN_WINDOW_FRAMES} frames){ANSI_RESET}"
                         )
                     else:
                         latest_prediction, latest_confidence, scores = classify_blink(
                             model, left_values, right_values
                         )
-                        print(
-                            "".join(
-                                f"{name}: {score * 100:5.1f}%\n"
-                                for name, score in zip(CLASS_NAMES, scores)
-                            )
-                        )
-                        print(
-                            f"[BLINK #{len(blinks) + 1}] {latest_prediction} "
-                            f"({latest_confidence:.1%} confidence), "
-                            f"duration {duration:.3f}s"
-                        )
+                        blink_index = len(blinks) + 1
                         blinks.append(
                             {
                                 "Participant": PARTICIPANT_ID,
@@ -203,6 +231,16 @@ def main():
                                     right_values
                                 ),
                             }
+                        )
+                        print(
+                            format_blink_log(
+                                blink_num=blink_index,
+                                prediction=latest_prediction,
+                                confidence=latest_confidence,
+                                scores=scores,
+                                duration_s=duration,
+                                window_frames=len(left_values),
+                            )
                         )
 
                 cv2.putText(
@@ -236,18 +274,24 @@ def main():
                     2,
                 )
 
-            prediction_text = (
-                f"Model: {latest_prediction} ({latest_confidence:.1%})"
-                if latest_prediction is not None and latest_confidence is not None
-                else "Model: waiting for first blink"
-            )
+            if latest_prediction is not None and latest_confidence is not None:
+                prediction_text = (
+                    f"Model: {latest_prediction} ({latest_confidence:.1%})"
+                )
+                prediction_color = HUD_CLASS_COLORS_BGR.get(
+                    latest_prediction, HUD_WAITING_COLOR_BGR
+                )
+            else:
+                prediction_text = "Model: waiting for first blink"
+                prediction_color = HUD_WAITING_COLOR_BGR
+
             cv2.putText(
                 frame,
                 prediction_text,
                 (30, 120),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.65,
-                (255, 165, 0),
+                prediction_color,
                 2,
             )
             cv2.imshow("Live Blink Classifier", frame)
@@ -261,7 +305,10 @@ def main():
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(blinks, columns=OUTPUT_COLUMNS).to_csv(OUTPUT_PATH, index=False)
-    print(f"Finished. Classified {len(blinks)} blinks; results saved to {OUTPUT_PATH}")
+    print(
+        f"{ANSI_GREEN}Finished. Classified {len(blinks)} blinks; "
+        f"results saved to {OUTPUT_PATH}{ANSI_RESET}"
+    )
 
 
 if __name__ == "__main__":
