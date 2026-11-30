@@ -422,3 +422,4 @@ InceptionTime/results
 InceptionTime\results
 InceptionTime\__pycache__
 venv
+best_model.keras
