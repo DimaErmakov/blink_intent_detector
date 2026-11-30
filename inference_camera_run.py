@@ -1,5 +1,6 @@
-from pathlib import Path
 import time
+from collections import deque
+from pathlib import Path
 
 import cv2
 import keras
@@ -13,10 +14,29 @@ from mediapipe.tasks.python import vision
 ROOT_DIR = Path(__file__).resolve().parent
 MODEL_PATH = ROOT_DIR / "best_model.keras"
 FACE_LANDMARKER_PATH = ROOT_DIR / "face_landmarker.task"
-OUTPUT_PATH = ROOT_DIR / "datasets" / "custom_blink_data.csv"
+OUTPUT_PATH = ROOT_DIR / "datasets" / "blink_data.csv"
+
+PARTICIPANT_ID = "P001"
+TOI = "Task_01"
 SEQUENCE_LENGTH = 128
 CLASS_NAMES = ("Involuntary Blink", "Voluntary Blink")
 EAR_THRESHOLD = 0.20
+LEFT_EYE_LANDMARKS = [33, 159, 158, 133, 153, 145]
+RIGHT_EYE_LANDMARKS = [363, 386, 387, 263, 373, 374]
+WINDOW_PAD_S = 0.10  # context kept before blink start and after blink end
+HISTORY_S = 3.0  # seconds of eye-openness history kept in memory
+MIN_WINDOW_FRAMES = 3
+OUTPUT_COLUMNS = [
+    "Participant",
+    "TOI",
+    "blink_start",
+    "blink_end",
+    "blink_duration",
+    "blink_type",
+    "blink_confidence",
+    "eye_openness_left_series",
+    "eye_openness_right_series",
+]
 
 
 def load_model() -> Model:
@@ -38,10 +58,7 @@ def load_model() -> Model:
 def calculate_eye_metrics(eye_landmarks, landmarks, image_width, image_height):
     points = np.array(
         [
-            [
-                landmarks[index].x * image_width,
-                landmarks[index].y * image_height,
-            ]
+            [landmarks[index].x * image_width, landmarks[index].y * image_height]
             for index in eye_landmarks
         ],
         dtype=np.float32,
@@ -52,6 +69,17 @@ def calculate_eye_metrics(eye_landmarks, landmarks, image_width, image_height):
     eye_opening = (vertical_1 + vertical_2) / 2.0
     ear = eye_opening / horizontal if horizontal else 0.0
     return eye_opening, ear
+
+
+def extract_blink_window(history, blink_start, blink_end):
+    lower = blink_start - WINDOW_PAD_S
+    upper = blink_end + WINDOW_PAD_S
+    left_values, right_values = [], []
+    for timestamp, left, right in history:
+        if lower <= timestamp <= upper:
+            left_values.append(float(left))
+            right_values.append(float(right))
+    return left_values, right_values
 
 
 def prepare_model_input(left_values, right_values):
@@ -65,6 +93,17 @@ def prepare_model_input(left_values, right_values):
     left = np.interp(sample_positions, positions, left_values)
     right = np.interp(sample_positions, positions, right_values)
     return np.stack((left, right), axis=-1).astype(np.float32)[np.newaxis, ...]
+
+
+def classify_blink(model, left_values, right_values):
+    model_input = prepare_model_input(left_values, right_values)
+    scores = np.asarray(model(model_input, training=False))[0]
+    predicted_index = int(np.argmax(scores))
+    return CLASS_NAMES[predicted_index], float(scores[predicted_index]), scores
+
+
+def series_to_string(values):
+    return ",".join(f"{value:.3f}" for value in values)
 
 
 def main():
@@ -82,14 +121,10 @@ def main():
         detector.close()
         raise RuntimeError("Could not open camera 0")
 
-    participant_id = "P001"
-    toi = "Task_01"
-    left_series = []
-    right_series = []
+    history = deque()  # (timestamp, left_openness, right_openness) for recent frames
     blinks = []
     blink_active = False
     blink_start_time = 0.0
-    blink_count = 0
     latest_prediction = None
     latest_confidence = None
 
@@ -108,16 +143,18 @@ def main():
             detection_result = detector.detect(mp_image)
             current_time = time.time()
 
+            while history and history[0][0] < current_time - HISTORY_S:
+                history.popleft()
+
             if detection_result.face_landmarks:
                 landmarks = detection_result.face_landmarks[0]
                 left_opening, left_ear = calculate_eye_metrics(
-                    [33, 159, 158, 133, 153, 145], landmarks, width, height
+                    LEFT_EYE_LANDMARKS, landmarks, width, height
                 )
                 right_opening, right_ear = calculate_eye_metrics(
-                    [363, 386, 387, 263, 373, 374], landmarks, width, height
+                    RIGHT_EYE_LANDMARKS, landmarks, width, height
                 )
-                left_series.append(left_opening)
-                right_series.append(right_opening)
+                history.append((current_time, left_opening, right_opening))
 
                 average_ear = (left_ear + right_ear) / 2.0
                 if average_ear < EAR_THRESHOLD and not blink_active:
@@ -125,42 +162,52 @@ def main():
                     blink_start_time = current_time
                 elif average_ear >= EAR_THRESHOLD and blink_active:
                     blink_active = False
-                    duration = current_time - blink_start_time
-                    blink_count += 1
+                    blink_end_time = current_time
+                    duration = blink_end_time - blink_start_time
+                    left_values, right_values = extract_blink_window(
+                        history, blink_start_time, blink_end_time
+                    )
 
-                    model_input = prepare_model_input(left_series, right_series)
-                    scores = np.asarray(model(model_input, training=False))[0]
-                    formatted_scores = "".join(
-                        f"{name}: {score * 100:5.1f}%\n"
-                        for name, score in zip(CLASS_NAMES, scores)
-                    )
-                    print(formatted_scores)
-                    predicted_index = int(np.argmax(scores))
-                    latest_prediction = CLASS_NAMES[predicted_index]
-                    latest_confidence = float(scores[predicted_index])
-
-                    blinks.append(
-                        {
-                            "Participant": participant_id,
-                            "TOI": toi,
-                            "blink_start": blink_start_time,
-                            "blink_end": current_time,
-                            "blink_duration": duration,
-                            "blink_type": latest_prediction,
-                            "blink_confidence": latest_confidence,
-                            "eye_openness_left_series": list(left_series),
-                            "eye_openness_right_series": list(right_series),
-                        }
-                    )
-                    print(
-                        f"[BLINK #{blink_count}] {latest_prediction} "
-                        f"({latest_confidence:.1%} confidence), "
-                        f"duration {duration:.3f}s"
-                    )
+                    if len(left_values) < MIN_WINDOW_FRAMES:
+                        print(
+                            f"Skipped blink: only {len(left_values)} frames in window"
+                        )
+                    else:
+                        latest_prediction, latest_confidence, scores = classify_blink(
+                            model, left_values, right_values
+                        )
+                        print(
+                            "".join(
+                                f"{name}: {score * 100:5.1f}%\n"
+                                for name, score in zip(CLASS_NAMES, scores)
+                            )
+                        )
+                        print(
+                            f"[BLINK #{len(blinks) + 1}] {latest_prediction} "
+                            f"({latest_confidence:.1%} confidence), "
+                            f"duration {duration:.3f}s"
+                        )
+                        blinks.append(
+                            {
+                                "Participant": PARTICIPANT_ID,
+                                "TOI": TOI,
+                                "blink_start": blink_start_time,
+                                "blink_end": blink_end_time,
+                                "blink_duration": duration * 1000.0,
+                                "blink_type": latest_prediction,
+                                "blink_confidence": latest_confidence,
+                                "eye_openness_left_series": series_to_string(
+                                    left_values
+                                ),
+                                "eye_openness_right_series": series_to_string(
+                                    right_values
+                                ),
+                            }
+                        )
 
                 cv2.putText(
                     frame,
-                    f"EAR: {average_ear:.3f} | Blinks: {blink_count}",
+                    f"EAR: {average_ear:.3f} | Blinks: {len(blinks)}",
                     (30, 45),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.7,
@@ -178,6 +225,7 @@ def main():
                         2,
                     )
             else:
+                blink_active = False  # face lost mid-blink: discard the partial blink
                 cv2.putText(
                     frame,
                     "No Face Detected",
@@ -212,7 +260,7 @@ def main():
         cv2.destroyAllWindows()
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(blinks).to_csv(OUTPUT_PATH, index=False)
+    pd.DataFrame(blinks, columns=OUTPUT_COLUMNS).to_csv(OUTPUT_PATH, index=False)
     print(f"Finished. Classified {len(blinks)} blinks; results saved to {OUTPUT_PATH}")
 
 
