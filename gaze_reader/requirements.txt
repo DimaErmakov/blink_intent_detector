@@ -1,0 +1,12 @@
+# Real-Time Screen Gaze Estimation (ECE 549 Final Project)
+# Tested target: Python 3.12 on Windows
+#
+# mediapipe is pinned to 0.10.21 because newer releases drop the legacy
+# `mp.solutions.face_mesh` API (refine_landmarks / iris support) that we use.
+# mediapipe 0.10.21 needs numpy<2, and it already pulls in opencv-contrib-python,
+# so we pin that instead of also installing opencv-python (the two conflict).
+mediapipe==0.10.21
+opencv-contrib-python==4.10.0.84
+numpy>=1.26,<2
+scikit-learn>=1.4
+screeninfo>=0.8.1

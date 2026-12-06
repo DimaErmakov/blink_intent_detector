@@ -24,3 +24,13 @@ python main.py InceptionTime_kroumpas "..\datasets\kroumpas_dataset.tsv" --epoch
 
 python InceptionTime/main.py InceptionTime_kroumpas "datasets\kroumpas_dataset.tsv" --model inception --epochs 1
 python InceptionTime/main.py InceptionTime_kroumpas "datasets\kroumpas_dataset.tsv" --model onedconv --epochs 1
+
+# Gaze Reader (webcam gaze estimation + intentional-blink page turns)
+
+See [gaze_reader/README.md](gaze_reader/README.md) for setup. Quick start, from inside `gaze_reader/`:
+
+```
+python main.py --camera 1 --screen-mm 344 194 --load --book "C:\Users\ww175\CS 543\Final Project\Project Mary Hail.epub"
+```
+
+Replace the book path with your own copy of a book (books are not included in the repo).
