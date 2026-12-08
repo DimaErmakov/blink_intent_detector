@@ -469,7 +469,7 @@ elif sys.argv[1] == "InceptionTime_kroumpas":
         "onedconv": Classifier_OneDConv,
         "separableonedconv": Classifier_SeparableConv1D,
         "dilatedonedconv": Classifier_DilatedConv1D,
-        "noppoolonedconv": Classifier_NoPoolInception,
+        "nopoolonedconv": Classifier_NoPoolInception,
     }[args.model]
 
     classifier = classifier_class(
