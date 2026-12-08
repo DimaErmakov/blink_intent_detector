@@ -1,0 +1,14 @@
+# Local environments
+.venv/
+venv/
+__pycache__/
+
+# Books: copyrighted, never commit. Everyone uses their own copy via --book.
+*.epub
+*.txt
+!requirements.txt
+
+# Per-person calibration data (eye/face measurements) and run logs
+*.npz
+results/
+blink_helper.log
